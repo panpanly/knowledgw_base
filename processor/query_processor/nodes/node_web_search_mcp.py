@@ -43,8 +43,7 @@ class NodeWebSearchMcp(NodeBase):
 
         if docs:
             state["web_search_docs"] = docs
-            return state
-            # return {"web_search_docs":docs}
+            return {"web_search_docs":docs}
         else:
             return []
 

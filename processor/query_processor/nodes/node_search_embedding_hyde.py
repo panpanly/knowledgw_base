@@ -54,13 +54,11 @@ class NodeSearchEmbeddingHyde(NodeBase):
 
             add_done_task(state.get("session_id"), self.name, state.get("is_stream"))
 
-            return state
-
             # 4、结果封装
-            # return {
-            #     "hyde_embedding_chunks": res,
-            #     "hyde_doc": hyde_doc,
-            # }
+            return {
+                "hyde_embedding_chunks": res,
+                "hyde_doc": hyde_doc,
+            }
         except Exception as e:
             logger.exception(f"假设性文档向量搜索失败: {e}")
             state["hyde_embedding_chunks"] = []

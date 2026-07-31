@@ -43,8 +43,6 @@ def push_to_session(session_id: str, event: str, data: Dict[str, Any]):
     """
     stream_queue = get_sse_queue(session_id)
     if stream_queue:
-        print(f"========>>>>>>>event：{event}")
-        print(f"========>>>>>>>data：{data}")
         stream_queue.put({"event": event, "data": data})
 
 

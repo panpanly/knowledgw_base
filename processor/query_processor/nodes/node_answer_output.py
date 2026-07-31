@@ -211,7 +211,7 @@ class NodeAnswerOutput(NodeBase):
             if not text or role not in role_label_map:
                 continue
 
-            formatted_line = f"{role_label_map[role]:text}"
+            formatted_line = f"{role_label_map[role]}:{text}"
             used_chars = used_chars + len(formatted_line) + 1
 
             # 如果提示词文本超出限制，则不拼接后面的内容直接返回
