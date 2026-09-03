@@ -1,0 +1,224 @@
+# ============================================================
+# 掌柜智库 RAG 系统 - 全容器化编排
+# 服务拓扑：
+#   - import-api : 文档导入服务 (端口 8000)
+#   - query-api  : 知识问答服务 (端口 8001)
+#   - milvus     : 向量数据库 (依赖 etcd + milvus-minio)
+#   - mongo      : 会话历史文档库
+#   - minio      : 对象存储 (文件/图片)
+#   - nginx      : 反向代理 + HTTPS (对外唯一入口)
+# ============================================================
+services:
+
+  # ---------------- 业务服务 ----------------
+  import-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: kb-import-api
+    restart: always
+    # 单 worker（任务状态存于进程内存，不能多进程）
+    command: ["uvicorn", "web.api.import_service:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    environment:
+      - TZ=Asia/Shanghai
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_API_BASE=${OPENAI_API_BASE}
+      - LLM_DEFAULT_MODEL=${LLM_DEFAULT_MODEL}
+      - LLM_DEFAULT_TEMPERATURE=${LLM_DEFAULT_TEMPERATURE}
+      - VL_MODEL=${VL_MODEL}
+      - ITEM_MODEL=${ITEM_MODEL}
+      - BGE_M3_BASE_URL=${BGE_M3_BASE_URL}
+      - BGE_M3_API_KEY=${BGE_M3_API_KEY}
+      - BGE_M3_MODEL=${BGE_M3_MODEL}
+      - BGE_M3_VERIFY_SSL=${BGE_M3_VERIFY_SSL}
+      - TEXT_RERANK_MODEL=${TEXT_RERANK_MODEL}
+      - TEXT_RERANK_INSTRUCT=${TEXT_RERANK_INSTRUCT}
+      - MINERU_API_TOKEN=${MINERU_API_TOKEN}
+      - MINERU_BASE_URL=${MINERU_BASE_URL}
+      - MCP_DASHSCOPE_BASE_URL=${MCP_DASHSCOPE_BASE_URL}
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      - MILVUS_URL=${MILVUS_URL}
+      - CHUNKS_COLLECTION=${CHUNKS_COLLECTION}
+      - ITEM_NAME_COLLECTION=${ITEM_NAME_COLLECTION}
+      - MONGO_URL=${MONGO_URL}
+      - MONGO_DB_NAME=${MONGO_DB_NAME}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME}
+      - MINIO_IMG_DIR=${MINIO_IMG_DIR}
+      - DATA_BASED_ROOT_DIR=${DATA_BASED_ROOT_DIR}
+    volumes:
+      - kb_output:/app/output
+    depends_on:
+      milvus:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  query-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: kb-query-api
+    restart: always
+    # 单 worker（SSE 队列与任务状态均为进程内存，不能多进程）
+    command: ["uvicorn", "web.api.query_service:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1"]
+    environment:
+      - TZ=Asia/Shanghai
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_API_BASE=${OPENAI_API_BASE}
+      - LLM_DEFAULT_MODEL=${LLM_DEFAULT_MODEL}
+      - LLM_DEFAULT_TEMPERATURE=${LLM_DEFAULT_TEMPERATURE}
+      - VL_MODEL=${VL_MODEL}
+      - ITEM_MODEL=${ITEM_MODEL}
+      - BGE_M3_BASE_URL=${BGE_M3_BASE_URL}
+      - BGE_M3_API_KEY=${BGE_M3_API_KEY}
+      - BGE_M3_MODEL=${BGE_M3_MODEL}
+      - BGE_M3_VERIFY_SSL=${BGE_M3_VERIFY_SSL}
+      - TEXT_RERANK_MODEL=${TEXT_RERANK_MODEL}
+      - TEXT_RERANK_INSTRUCT=${TEXT_RERANK_INSTRUCT}
+      - MILVUS_URL=${MILVUS_URL}
+      - CHUNKS_COLLECTION=${CHUNKS_COLLECTION}
+      - ITEM_NAME_COLLECTION=${ITEM_NAME_COLLECTION}
+      - MONGO_URL=${MONGO_URL}
+      - MONGO_DB_NAME=${MONGO_DB_NAME}
+      - MCP_DASHSCOPE_BASE_URL=${MCP_DASHSCOPE_BASE_URL}
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+    volumes:
+      - kb_output:/app/output
+    depends_on:
+      milvus:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
+  # ---------------- 向量数据库 Milvus ----------------
+  milvus:
+    image: milvusdb/milvus:v2.4.15
+    container_name: kb-milvus
+    restart: always
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - ETCD_ENDPOINTS=etcd:2379
+      - MINIO_ADDRESS=milvus-minio:9000
+      - MINIO_ACCESS_KEY_ID=minioadmin
+      - MINIO_SECRET_ACCESS_KEY=minioadmin
+    ports:
+      - "19530:19530"
+    volumes:
+      - milvus_data:/var/lib/milvus
+    depends_on:
+      etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      retries: 10
+      start_period: 60s
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: kb-etcd
+    restart: always
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    volumes:
+      - etcd_data:/etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  milvus-minio:
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    container_name: kb-milvus-minio
+    restart: always
+    environment:
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+    command: minio server /minio_data --console-address ":9001"
+    volumes:
+      - milvus_minio_data:/minio_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  # ---------------- 文档库 MongoDB ----------------
+  mongo:
+    image: mongo:7.0
+    container_name: kb-mongo
+    restart: always
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  # ---------------- 对象存储 MinIO（业务文件） ----------------
+  minio:
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    container_name: kb-minio
+    restart: always
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+  # ---------------- 反向代理 + HTTPS ----------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: kb-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - import-api
+      - query-api
+
+volumes:
+  kb_output:
+  milvus_data:
+  etcd_data:
+  milvus_minio_data:
+  mongo_data:
+  minio_data:

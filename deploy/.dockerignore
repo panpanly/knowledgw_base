@@ -1,0 +1,29 @@
+# ============================================================
+# .dockerignore —— 构建镜像时排除这些内容，减小体积、避免泄露密钥
+# ============================================================
+# 本地虚拟环境
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# 版本控制 / IDE
+.git/
+.idea/
+.vscode/
+
+# 密钥文件（生产环境通过 docker-compose 的 environment 注入）
+.env
+.env.example
+
+# 部署配置本身无需打进镜像
+deploy/
+
+# 本地数据/输出/缓存
+output/
+temp-files/
+data/
+*.log
+
+# 文档
+README.md

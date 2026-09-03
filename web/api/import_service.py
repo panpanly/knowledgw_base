@@ -103,9 +103,7 @@ async def upload_files(background_tasks: BackgroundTasks , files: List[UploadFil
     """
 
     # 1. 构建本地存储根目录：项目根目录/file/YYYYMMDD（按日期分层，方便管理）
-    # F:/workSpace/wh260316/file
     data_based_root_dir = os.getenv("DATA_BASED_ROOT_DIR")
-    # F:/workSpace/wh260316/file/YYYYMMDD
     data_dir = os.path.join(data_based_root_dir, datetime.now().strftime("%Y%m%d"))
     # 初始化任务ID列表，用于返回给前端（一个文件对应一个TaskID）
     task_ids = []
@@ -121,7 +119,6 @@ async def upload_files(background_tasks: BackgroundTasks , files: List[UploadFil
         add_running_task(task_id, "upload_file")
 
         # 4. 构建该任务的本地独立目录：
-        # F:/workSpace/wh260316/file/YYYYMMDD/${task_id}
         file_dir = os.path.join(data_dir, task_id)
         os.makedirs(file_dir, exist_ok=True) # 目录不存在则创建，存在则不做处理
         # 构建上传文件的本地保存绝对路径
