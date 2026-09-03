@@ -44,7 +44,8 @@ class HistoryMongoTool:
             logging.info(f"MongoDB连接成功: {self.db_name}")
 
         except Exception as e:
-            raise logging.error(f"MongoDB连接失败：{e}")
+            logging.error(f"MongoDB连接失败：{e}")
+            raise ConnectionError(f"MongoDB连接失败：{e}")
 
 # 定义全局变量：存储HistoryMongoTool的单例实例
 # 目的：将数据库连接的初始化提前到模块加载阶段，避免第一次调用接口时才建立连接（提升首次响应速度）
