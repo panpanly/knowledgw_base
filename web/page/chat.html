@@ -300,10 +300,8 @@
   <script>
 
     // 模拟后端API地址
-    const API_BASE = 'http://127.0.0.1:8001';
-
-    // 默认同源；如你把页面单独打开（file://），可改成 http://127.0.0.1:8001
-    //const API_BASE = `${location.protocol}//${location.host}`.includes('http') ? `${location.protocol}//${location.host}` : 'http://127.0.0.1:8001';
+    // 使用相对路径，同源部署时由 Nginx 自动转发到 query-api(8001)
+    const API_BASE = '';
     const chatEl = document.getElementById('chat');
     const inputEl = document.getElementById('input');
     const sendBtn = document.getElementById('send');
